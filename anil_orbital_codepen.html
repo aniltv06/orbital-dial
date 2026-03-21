@@ -1,0 +1,689 @@
+<!--
+  ╔══════════════════════════════════════════════════════════════════╗
+  ║   ANIL — Secret Orbital Watch                                   ║
+  ║   CodePen Ready — paste entire file into CodePen HTML panel     ║
+  ║   No external dependencies except Google Fonts CDN              ║
+  ╚══════════════════════════════════════════════════════════════════╝
+-->
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;600&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: radial-gradient(ellipse at center, #1c1c1c 0%, #080808 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+
+  .scene {
+    position: relative;
+    width: 460px;
+    height: 460px;
+  }
+
+  /* Ambient glow */
+  .watch-glow {
+    position: absolute;
+    inset: 20px;
+    border-radius: 50%;
+    box-shadow:
+      0 0 80px rgba(255, 90, 0, 0.18),
+      0 30px 60px rgba(0, 0, 0, 0.95);
+    pointer-events: none;
+  }
+
+  /* Brushed steel case */
+  .watch-case {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      from 0deg,
+      #2e2e2e 0deg,   #606060 40deg,  #3a3a3a 80deg,
+      #707070 120deg, #383838 160deg, #5a5a5a 200deg,
+      #2e2e2e 240deg, #666666 280deg, #3a3a3a 320deg,
+      #2e2e2e 360deg
+    );
+    box-shadow:
+      inset 0 3px 8px rgba(255, 255, 255, 0.18),
+      inset 0 -3px 8px rgba(0, 0, 0, 0.7),
+      0 0 0 4px #1a1a1a;
+  }
+
+  /* Movement plate */
+  .movement-plate {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 40% 35%, #2a2016 0%, #1a1208 50%, #0e0a04 100%);
+    overflow: hidden;
+  }
+
+  /* Canvas fills the movement plate */
+  .dial-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Dial breathing pulse ring */
+  .dial-pulse-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: dialBreath 3s ease-in-out infinite;
+  }
+
+  @keyframes dialBreath {
+    0%, 100% { box-shadow: inset 0 0 30px rgba(255, 80, 0, 0.04); }
+    50%       { box-shadow: inset 0 0 50px rgba(255, 80, 0, 0.12); }
+  }
+
+  /* Double-dome sapphire crystal — AR coating */
+  .crystal-ar {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(0, 30, 60, 0.06) 0%,
+      rgba(0, 15, 35, 0.13) 100%
+    );
+    pointer-events: none;
+    z-index: 199;
+  }
+
+  /* Double-dome sapphire crystal — dome glare */
+  .crystal-dome {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 55% 35% at 32% 28%,
+        rgba(255, 255, 255, 0.17) 0%,
+        rgba(255, 255, 255, 0.03) 50%,
+        transparent 75%),
+      radial-gradient(ellipse 35% 25% at 68% 68%,
+        rgba(255, 255, 255, 0.06) 0%,
+        transparent 65%);
+    pointer-events: none;
+    z-index: 200;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    animation: crystalShimmer 8s ease-in-out infinite;
+  }
+
+  @keyframes crystalShimmer {
+    0%, 100% { opacity: 1;    }
+    50%       { opacity: 0.82; }
+  }
+
+  /* Crown */
+  .crown {
+    position: absolute;
+    right: -13px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 30px;
+    background: linear-gradient(90deg, #484848, #888, #555, #888, #484848);
+    border-radius: 3px;
+    box-shadow: 3px 0 5px rgba(0, 0, 0, 0.6);
+    z-index: 10;
+  }
+
+  .crown::before,
+  .crown::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.25);
+  }
+
+  .crown::before { top: 8px;  }
+  .crown::after  { top: 16px; }
+
+  /* Info label */
+  .info {
+    margin-top: 22px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.35);
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+  }
+
+  .info span { color: rgba(255, 110, 0, 0.75); }
+</style>
+
+<div class="scene">
+  <div class="watch-glow"></div>
+
+  <div class="watch-case">
+    <div class="movement-plate">
+      <div class="dial-pulse-ring"></div>
+      <canvas class="dial-canvas" id="mainCanvas" width="428" height="428"></canvas>
+    </div>
+  </div>
+
+  <div class="crown"></div>
+  <div class="crystal-ar"></div>
+  <div class="crystal-dome"></div>
+</div>
+
+<div class="info">Live &middot; <span>Orbital Track</span> &middot; Rotating Hour Disk</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  Anil — Secret Orbital  |  Canvas Renderer
+// ═══════════════════════════════════════════════════════════════
+
+const canvas = document.getElementById('mainCanvas');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const CX = W / 2, CY = H / 2;
+
+// Orbital ellipse — minute track (upper half of dial)
+const OEL_CX = CX, OEL_CY = CY - 42;
+const OEL_RX = 122, OEL_RY = 52;
+
+// ── Gear train definitions ─────────────────────────────────────
+const GEARS = [
+  { x: CX,      y: CY + 30,  r: 52, teeth: 36, speed:  0.18, phase: 0,   accent: '#cc4400' }, // Escapement
+  { x: CX - 75, y: CY + 18,  r: 30, teeth: 22, speed: -0.32, phase: 0.8, accent: '#aa3300' }, // Intermediate
+  { x: CX + 72, y: CY + 22,  r: 34, teeth: 26, speed:  0.28, phase: 1.4, accent: '#993300' }, // Third wheel
+  { x: CX - 56, y: CY + 68,  r: 20, teeth: 16, speed: -0.55, phase: 0.3, accent: '#882200' }, // Fourth
+  { x: CX + 62, y: CY + 72,  r: 26, teeth: 20, speed:  0.22, phase: 2.1, accent: '#771100' }, // Barrel
+  { x: CX - 88, y: CY - 28,  r: 16, teeth: 14, speed: -0.70, phase: 0.6, accent: '#aa4400' }, // Upper small
+  { x: CX,      y: CY + 92,  r: 22, teeth: 18, speed:  0.14, phase: 0,   accent: '#ff6a00' }, // Hour cam
+];
+
+// Screw positions
+const SCREWS = [
+  { x: CX - 108, y: CY - 95  },
+  { x: CX + 108, y: CY - 95  },
+  { x: CX - 108, y: CY + 100 },
+  { x: CX + 108, y: CY + 100 },
+  { x: CX,       y: CY - 118 },
+];
+
+// ── Draw one mechanical gear ───────────────────────────────────
+function drawGear(cx, cy, outerR, innerR, teeth, angle, accentColor) {
+  const toothAngle = (Math.PI * 2) / teeth;
+  const halfTooth  = toothAngle * 0.38;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  // Body gradient
+  const grad = ctx.createRadialGradient(0, -outerR * 0.3, 0, 0, 0, outerR);
+  grad.addColorStop(0,   '#4a3820');
+  grad.addColorStop(0.5, '#2e1f0e');
+  grad.addColorStop(1,   '#1a1008');
+
+  // Tooth profile
+  ctx.beginPath();
+  for (let i = 0; i < teeth; i++) {
+    const a1 = i * toothAngle - halfTooth;
+    const a2 = i * toothAngle + halfTooth;
+    const a3 = (i + 0.5) * toothAngle - halfTooth * 0.6;
+    ctx.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+    ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+    ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+    ctx.lineTo(Math.cos(a2) * innerR, Math.sin(a2) * innerR);
+    ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+  }
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 0.8;
+  ctx.globalAlpha = 0.7;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Inner bevel
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR * 0.88, 0, Math.PI * 2);
+  const bevel = ctx.createRadialGradient(0, -innerR * 0.3, 0, 0, 0, innerR);
+  bevel.addColorStop(0, '#5a4020');
+  bevel.addColorStop(1, '#1a1008');
+  ctx.fillStyle = bevel;
+  ctx.fill();
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 0.6;
+  ctx.globalAlpha = 0.5;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Spoke cutouts (3 spokes)
+  const spokeR = innerR * 0.82;
+  for (let s = 0; s < 3; s++) {
+    const sa = (s / 3) * Math.PI * 2;
+    ctx.save();
+    ctx.rotate(sa);
+    ctx.beginPath();
+    ctx.ellipse(spokeR * 0.45, 0, spokeR * 0.28, spokeR * 0.09, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Centre ruby jewel
+  const jewel = ctx.createRadialGradient(0, 0, 0, 0, 0, innerR * 0.15);
+  jewel.addColorStop(0,   '#ff6a00');
+  jewel.addColorStop(0.4, '#cc3300');
+  jewel.addColorStop(1,   '#660000');
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR * 0.15, 0, Math.PI * 2);
+  ctx.fillStyle = jewel;
+  ctx.fill();
+
+  // Jewel glint
+  ctx.beginPath();
+  ctx.arc(-innerR * 0.05, -innerR * 0.06, innerR * 0.045, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,220,180,0.7)';
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ── Ruby jewel bearing ─────────────────────────────────────────
+function drawJewel(cx, cy, r) {
+  const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 0, cx, cy, r);
+  g.addColorStop(0,   '#ff4444');
+  g.addColorStop(0.5, '#cc0000');
+  g.addColorStop(1,   '#660000');
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.28, cy - r * 0.3, r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,180,180,0.6)';
+  ctx.fill();
+}
+
+// ── Slotted case screw ─────────────────────────────────────────
+function drawScrew(cx, cy) {
+  const g = ctx.createRadialGradient(cx - 1.5, cy - 1.5, 0, cx, cy, 7);
+  g.addColorStop(0, '#888');
+  g.addColorStop(1, '#222');
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI / 4);
+  ctx.beginPath();
+  ctx.moveTo(-4.5, 0);
+  ctx.lineTo( 4.5, 0);
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ── Sunburst radial pattern ────────────────────────────────────
+function drawSunburst() {
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(CX + 18  * Math.cos(a), CY + 18  * Math.sin(a));
+    ctx.lineTo(CX + 195 * Math.cos(a), CY + 195 * Math.sin(a));
+    ctx.strokeStyle = 'rgba(255,80,0,0.07)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── Orbital dashed track ───────────────────────────────────────
+function drawOrbitalTrack() {
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,100,0,0.5)';
+  ctx.shadowBlur  = 10;
+  ctx.beginPath();
+  ctx.ellipse(OEL_CX, OEL_CY, OEL_RX, OEL_RY, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,100,0,0.45)';
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.ellipse(OEL_CX, OEL_CY, OEL_RX - 4, OEL_RY - 2, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,80,0,0.12)';
+  ctx.lineWidth   = 4;
+  ctx.stroke();
+}
+
+// ── Super-LumiNova hour indices ────────────────────────────────
+function drawLumiIndices(lumiAlpha) {
+  const R = 152;
+
+  // Rectangular lumi markers at 12 positions
+  for (let i = 0; i < 12; i++) {
+    const a  = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    const mx = CX + R * Math.cos(a);
+    const my = CY + R * Math.sin(a);
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(a + Math.PI / 2);
+    const lg = ctx.createLinearGradient(0, -9, 0, 9);
+    lg.addColorStop(0,   `rgba(255,230,130,${lumiAlpha * 0.9})`);
+    lg.addColorStop(0.5, `rgba(255,200, 80,${lumiAlpha})`);
+    lg.addColorStop(1,   `rgba(255,230,130,${lumiAlpha * 0.9})`);
+    ctx.fillStyle   = lg;
+    ctx.shadowColor = `rgba(255,200,60,${lumiAlpha * 0.8})`;
+    ctx.shadowBlur  = 6;
+    ctx.beginPath();
+    ctx.roundRect(-3, -9, 6, 18, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Minute ticks
+  for (let i = 0; i < 60; i++) {
+    if (i % 5 === 0) continue;
+    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(CX + 171 * Math.cos(a), CY + 171 * Math.sin(a));
+    ctx.lineTo(CX + 163 * Math.cos(a), CY + 163 * Math.sin(a));
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+  }
+
+  // Hour ticks
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(CX + 171 * Math.cos(a), CY + 171 * Math.sin(a));
+    ctx.lineTo(CX + 160 * Math.cos(a), CY + 160 * Math.sin(a));
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+}
+
+// ── Outer seconds ring ─────────────────────────────────────────
+function drawOuterRing() {
+  ctx.beginPath();
+  ctx.arc(CX, CY, 172, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,100,0,0.18)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(CX, CY, 175, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+}
+
+// ── Brand text ─────────────────────────────────────────────────
+function drawText() {
+  ctx.save();
+  ctx.textAlign = 'center';
+
+  // Brand name — ANIL
+  ctx.font        = "600 10px 'Rajdhani', 'Segoe UI', sans-serif";
+  ctx.fillStyle   = 'rgba(255,255,255,0.72)';
+  ctx.shadowColor = 'rgba(255,255,255,0.2)';
+  ctx.shadowBlur  = 4;
+  ctx.fillText('ANIL', CX, CY - 78);
+
+  // Model
+  ctx.font        = "300 7.5px 'Rajdhani', 'Segoe UI', sans-serif";
+  ctx.fillStyle   = 'rgba(255,110,0,0.75)';
+  ctx.shadowColor = 'rgba(255,80,0,0.4)';
+  ctx.shadowBlur  = 5;
+  ctx.fillText('SECRET ORBITAL', CX, CY - 65);
+
+  // Swiss Made
+  ctx.font        = "300 6px 'Rajdhani', 'Segoe UI', sans-serif";
+  ctx.fillStyle   = 'rgba(255,255,255,0.28)';
+  ctx.shadowBlur  = 0;
+  ctx.fillText('SWISS MADE · SUPER-LUMINOVA', CX, CY + 50);
+
+  ctx.restore();
+}
+
+// ── 6 o'clock rotating hour disk ──────────────────────────────
+function drawHourDisk(hrs, diskAngle) {
+  const dx = CX, dy = CY + 100;
+  const R  = 36;
+
+  // Bezel
+  const bezel = ctx.createLinearGradient(dx - R - 3, dy - R - 3, dx + R + 3, dy + R + 3);
+  bezel.addColorStop(0,   '#666');
+  bezel.addColorStop(0.5, '#aaa');
+  bezel.addColorStop(1,   '#444');
+  ctx.beginPath();
+  ctx.arc(dx, dy, R + 4, 0, Math.PI * 2);
+  ctx.fillStyle = bezel;
+  ctx.fill();
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Disk background + clipping
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(dx, dy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  const dg = ctx.createRadialGradient(dx, dy - R * 0.3, 0, dx, dy, R);
+  dg.addColorStop(0, '#221005');
+  dg.addColorStop(1, '#0e0600');
+  ctx.fillStyle = dg;
+  ctx.fillRect(dx - R, dy - R, R * 2, R * 2);
+
+  // Rotating hours
+  ctx.translate(dx, dy);
+  ctx.rotate(diskAngle);
+  for (let h = 1; h <= 12; h++) {
+    const ha = ((h - 1) / 12) * Math.PI * 2 - Math.PI / 2;
+    const hx = 18 * Math.cos(ha);
+    const hy = 18 * Math.sin(ha);
+    const isNow = h === hrs;
+    ctx.font          = `600 ${isNow ? 13 : 9}px 'Rajdhani', sans-serif`;
+    ctx.textAlign     = 'center';
+    ctx.textBaseline  = 'middle';
+    ctx.fillStyle     = isNow ? 'rgba(255,110,0,1)' : 'rgba(200,100,40,0.45)';
+    ctx.shadowColor   = isNow ? 'rgba(255,80,0,0.9)' : 'transparent';
+    ctx.shadowBlur    = isNow ? 8 : 0;
+    ctx.fillText(h < 10 ? '0' + h : '' + h, hx, hy);
+  }
+  ctx.restore();
+
+  // Disk rim
+  ctx.beginPath();
+  ctx.arc(dx, dy, R, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,80,0,0.3)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+// ── Orbital arrow-tipped minute hand ──────────────────────────
+function drawMinuteHand(t) {
+  const tx = OEL_CX + OEL_RX * Math.cos(t);
+  const ty = OEL_CY + OEL_RY * Math.sin(t);
+
+  // Tangent direction (for arrowhead orientation)
+  const tanX = -OEL_RX * Math.sin(t);
+  const tanY  =  OEL_RY * Math.cos(t);
+  const tLen  = Math.sqrt(tanX * tanX + tanY * tanY);
+  const nx    = tanX / tLen;
+  const ny    = tanY / tLen;
+
+  const px = CX, py = CY;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,90,0,0.8)';
+  ctx.shadowBlur  = 8;
+
+  // Hand arm
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(tx, ty);
+  const armGrad = ctx.createLinearGradient(px, py, tx, ty);
+  armGrad.addColorStop(0,   'rgba(255,140, 60,0.6)');
+  armGrad.addColorStop(0.6, 'rgba(255,100, 20,0.9)');
+  armGrad.addColorStop(1,   'rgba(255,200,100,1.0)');
+  ctx.strokeStyle = armGrad;
+  ctx.lineWidth   = 1.8;
+  ctx.lineCap     = 'round';
+  ctx.stroke();
+
+  // Arrowhead
+  const aLen = 14, aWid = 5;
+  const bx   = tx - nx * aLen, by = ty - ny * aLen;
+  const lx   = bx - ny * aWid, ly = by + nx * aWid;
+  const rx2  = bx + ny * aWid, ry2 = by - nx * aWid;
+  ctx.beginPath();
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(lx, ly);
+  ctx.lineTo(rx2, ry2);
+  ctx.closePath();
+  const arrowGrad = ctx.createLinearGradient(bx, by, tx, ty);
+  arrowGrad.addColorStop(0, '#cc4400');
+  arrowGrad.addColorStop(1, '#ff8833');
+  ctx.fillStyle   = arrowGrad;
+  ctx.shadowBlur  = 12;
+  ctx.shadowColor = 'rgba(255,100,0,0.9)';
+  ctx.fill();
+
+  // LumiNova tip dot
+  ctx.beginPath();
+  ctx.arc(tx + nx * 3, ty + ny * 3, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle   = 'rgba(255,240,160,0.9)';
+  ctx.shadowBlur  = 10;
+  ctx.shadowColor = 'rgba(255,220,80,0.9)';
+  ctx.fill();
+
+  // Centre pivot
+  ctx.beginPath();
+  ctx.arc(px, py, 5, 0, Math.PI * 2);
+  const pg = ctx.createRadialGradient(px - 1, py - 1, 0, px, py, 5);
+  pg.addColorStop(0, '#ff9955');
+  pg.addColorStop(1, '#882200');
+  ctx.fillStyle   = pg;
+  ctx.shadowBlur  = 6;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ── Sweeping seconds dot + comet tail ─────────────────────────
+function drawSecondsDot(secAngle) {
+  const r  = 168;
+  const sx = CX + r * Math.cos(secAngle - Math.PI / 2);
+  const sy = CY + r * Math.sin(secAngle - Math.PI / 2);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,80,0,0.95)';
+  ctx.shadowBlur  = 14;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#ff6a00';
+  ctx.fill();
+
+  // Comet tail
+  for (let t = 1; t <= 5; t++) {
+    const ga = secAngle - Math.PI / 2 - t * 0.035;
+    const gx = CX + r * Math.cos(ga);
+    const gy = CY + r * Math.sin(ga);
+    ctx.beginPath();
+    ctx.arc(gx, gy, 4 * (1 - t / 7), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,100,0,${0.4 - t * 0.07})`;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── Main animation loop ────────────────────────────────────────
+const startTime = performance.now();
+
+function render(timestamp) {
+  const elapsed = (timestamp - startTime) / 1000;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Clip to circular dial
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, 196, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Dial background
+  const dialBG = ctx.createRadialGradient(CX, CY - 30, 0, CX, CY, 200);
+  dialBG.addColorStop(0,   '#2a1a08');
+  dialBG.addColorStop(0.5, '#160e04');
+  dialBG.addColorStop(1,   '#080400');
+  ctx.fillStyle = dialBG;
+  ctx.fillRect(0, 0, W, H);
+
+  drawSunburst();
+  drawOuterRing();
+
+  // Gear train
+  GEARS.forEach(g => {
+    const angle = elapsed * g.speed + g.phase;
+    drawGear(g.x, g.y, g.r, g.r * 0.72, g.teeth, angle, g.accent);
+  });
+
+  // Jewel bearings
+  GEARS.forEach(g => drawJewel(g.x, g.y, 3.5));
+
+  // Screws
+  SCREWS.forEach(s => drawScrew(s.x, s.y));
+
+  drawOrbitalTrack();
+
+  // LumiNova breathing
+  const lumiPulse = 0.55 + 0.15 * Math.sin(elapsed * 1.1);
+  drawLumiIndices(lumiPulse);
+
+  // Live time
+  const now  = new Date();
+  const hrs  = now.getHours() % 12 || 12;
+  const mins = now.getMinutes();
+  const secs = now.getSeconds();
+  const ms   = now.getMilliseconds();
+
+  const minFrac   = (mins + secs / 60 + ms / 60000) / 60;
+  const minT      = -Math.PI / 2 + minFrac * Math.PI * 2;
+  const hrFrac    = ((hrs - 1) + mins / 60) / 12;
+  const diskAngle = hrFrac * Math.PI * 2;
+  const secAngle  = ((secs + ms / 1000) / 60) * Math.PI * 2;
+
+  drawHourDisk(hrs, diskAngle);
+  drawSecondsDot(secAngle);
+  drawMinuteHand(minT);
+  drawText();
+
+  ctx.restore();
+
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>

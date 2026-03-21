@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;600;900&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* Fixed 280×280 — window never resizes, transparent areas handled via hit-testing */
+  html, body {
+    width: 280px;
+    height: 280px;
+    overflow: hidden;
+    background: transparent !important;
+    cursor: grab;
+    user-select: none;
+    transition: opacity 0.6s ease;
+  }
+
+  .scene {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 460px;
+    height: 460px;
+    /* Matches default visualSize=200: scale=(200-20)/460, offset=(280-180)/2=50 */
+    transform: translate(50px, 50px) scale(0.3913);
+    transform-origin: 0 0;
+  }
+
+  .watch-glow {
+    position: absolute;
+    inset: 20px;
+    border-radius: 50%;
+    box-shadow: 0 0 60px rgba(255, 90, 0, 0.15);
+    pointer-events: none;
+  }
+
+  .watch-case {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      from 0deg,
+      #2e2e2e 0deg,   #606060 40deg,  #3a3a3a 80deg,
+      #707070 120deg, #383838 160deg, #5a5a5a 200deg,
+      #2e2e2e 240deg, #666666 280deg, #3a3a3a 320deg,
+      #2e2e2e 360deg
+    );
+    box-shadow:
+      inset 0 3px 8px rgba(255, 255, 255, 0.18),
+      inset 0 -3px 8px rgba(0, 0, 0, 0.7),
+      0 0 0 4px #1a1a1a;
+  }
+
+  .movement-plate {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 40% 35%, #2a2016 0%, #1a1208 50%, #0e0a04 100%);
+    overflow: hidden;
+  }
+
+  .dial-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .dial-pulse-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: dialBreath 3s ease-in-out infinite;
+  }
+
+  @keyframes dialBreath {
+    0%, 100% { box-shadow: inset 0 0 30px rgba(255, 80, 0, 0.04); }
+    50%       { box-shadow: inset 0 0 50px rgba(255, 80, 0, 0.12); }
+  }
+
+  .crystal-ar {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0,30,60,0.06) 0%, rgba(0,15,35,0.13) 100%);
+    pointer-events: none;
+    z-index: 199;
+  }
+
+  .crystal-dome {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 55% 35% at 32% 28%, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0.03) 50%, transparent 75%),
+      radial-gradient(ellipse 35% 25% at 68% 68%, rgba(255,255,255,0.06) 0%, transparent 65%);
+    pointer-events: none;
+    z-index: 200;
+    border: 1px solid rgba(255,255,255,0.07);
+    animation: crystalShimmer 8s ease-in-out infinite;
+    transition: opacity 0.2s;
+  }
+
+  /* Hover glare pulse */
+  .scene:hover .crystal-dome {
+    animation: crystalShimmer 8s ease-in-out infinite, crystalHoverGlare 0.5s ease-in-out;
+  }
+
+  @keyframes crystalShimmer {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.82; }
+  }
+
+  @keyframes crystalHoverGlare {
+    0%   { opacity: 1; }
+    40%  { opacity: 0.65; filter: brightness(1.4); }
+    100% { opacity: 1; filter: brightness(1); }
+  }
+
+  .crown {
+    position: absolute;
+    right: -13px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 30px;
+    background: linear-gradient(90deg, #484848, #888, #555, #888, #484848);
+    border-radius: 3px;
+    box-shadow: 3px 0 5px rgba(0,0,0,0.6);
+    z-index: 10;
+  }
+  .crown::before, .crown::after {
+    content: '';
+    position: absolute;
+    left: 3px; right: 3px;
+    height: 1px;
+    background: rgba(255,255,255,0.25);
+  }
+  .crown::before { top: 8px; }
+  .crown::after  { top: 16px; }
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <div class="watch-glow"></div>
+  <div class="watch-case">
+    <div class="movement-plate">
+      <div class="dial-pulse-ring"></div>
+      <canvas class="dial-canvas" id="mainCanvas" width="428" height="428"></canvas>
+    </div>
+  </div>
+  <div class="crown"></div>
+  <div class="crystal-ar"></div>
+  <div class="crystal-dome"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  State & globals
+// ═══════════════════════════════════════════════════════════════
+let currentSize  = 200;   // matches main.js default visualSize
+let isNightMode  = false;
+let isCompact    = false;
+let battLevel    = 1.0;
+let battCharging = false;
+let tzIndex      = 0;
+let tzLabelTimer = 0;          // frames to show tz label
+let sw = { active: false, startAt: 0, lap: 0 };
+let mouseDownPos = null;
+
+const TIMEZONES = [
+  { label: 'LOCAL', tz: null },
+  { label: 'NYC',   tz: 'America/New_York' },
+  { label: 'LON',   tz: 'Europe/London' },
+  { label: 'TKY',   tz: 'Asia/Tokyo' },
+];
+
+// Cache formatters — creating Intl.DateTimeFormat every frame is expensive
+const TZ_FORMATTERS = TIMEZONES.map(tz =>
+  tz.tz ? new Intl.DateTimeFormat('en', {
+    hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz.tz
+  }) : null
+);
+
+// ── Night-mode colour helpers ─────────────────────────────────
+const C = {
+  ring:    () => isNightMode ? '#00ffaa' : '#FFD200',
+  ringDim: () => isNightMode ? 'rgba(0,255,170,0.5)' : 'rgba(240,210,0,0.5)',
+  dot:     () => isNightMode ? '#00ffaa' : '#FFD200',
+  numBig:  () => isNightMode ? '#88ffcc' : '#FFE800',
+  numSml:  () => isNightMode ? '#55ff99' : '#FFD000',
+  glow:    () => isNightMode ? 'rgba(0,255,170,0.65)' : 'rgba(255,220,0,0.65)',
+  secDot:  () => isNightMode ? '#4499ff' : '#FF6600',
+  secGlow: () => isNightMode ? 'rgba(50,130,255,1)' : 'rgba(255,80,0,1)',
+  secTail: (a) => isNightMode ? `rgba(50,150,255,${a})` : `rgba(255,110,0,${a})`,
+};
+
+// ── Battery (web API available in Electron renderer) ──────────
+if ('getBattery' in navigator) {
+  navigator.getBattery().then(b => {
+    battLevel = b.level; battCharging = b.charging;
+    b.addEventListener('levelchange',   () => { battLevel    = b.level;    });
+    b.addEventListener('chargingchange',() => { battCharging = b.charging; });
+  }).catch(() => {});
+}
+
+// ── IPC wiring ────────────────────────────────────────────────
+if (window.dial) {
+  window.dial.getTheme().then(t => { isNightMode = (t === 'dark'); });
+  window.dial.onThemeChange(t => { isNightMode = (t === 'dark'); });
+  window.dial.onToggleCompact(() => {
+    isCompact = !isCompact;
+    window.dial.setCompact(isCompact);
+  });
+  // Only scale changes — window size is fixed (no resize = no white flash)
+  window.dial.onSizeChange(s => {
+    currentSize = s;
+    const scale  = (s - 20) / 460;
+    const offset = (280 - 460 * scale) / 2;
+    document.querySelector('.scene').style.transform =
+      `translate(${offset}px, ${offset}px) scale(${scale})`;
+  });
+  window.dial.onVisibility(v => {
+    document.body.style.opacity = v ? '1' : '0.1';
+  });
+}
+
+// ── Scroll to resize ──────────────────────────────────────────
+document.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (window.dial) window.dial.resize(e.deltaY > 0 ? -10 : 10);
+}, { passive: false });
+
+// ── Context menu (right-click) ────────────────────────────────
+document.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (window.dial) window.dial.showContextMenu();
+});
+
+// ── Per-pixel hit-testing: transparent corners click through ──
+let _lastIgnore = null;   // track state to avoid redundant IPC calls
+function updateHitTest(cssX, cssY, isDragging) {
+  if (!window.dial) return;
+  let ignore;
+  if (isDragging) {
+    ignore = false;
+  } else {
+    const scale  = (currentSize - 20) / 460;
+    const offset = (280 - 460 * scale) / 2;
+    ignore = Math.hypot(cssX - (offset + CX * scale), cssY - (offset + CY * scale)) > 190 * scale;
+  }
+  if (ignore !== _lastIgnore) {
+    _lastIgnore = ignore;
+    window.dial.setIgnoreMouseEvents(ignore);
+  }
+}
+
+// ── Drag ──────────────────────────────────────────────────────
+let dragging = false, lastX = 0, lastY = 0;
+
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  dragging = true; lastX = e.screenX; lastY = e.screenY;
+  mouseDownPos = { x: e.clientX, y: e.clientY };
+  document.body.style.cursor = 'grabbing';
+  if (window.dial) window.dial.setIgnoreMouseEvents(false);
+});
+
+document.addEventListener('mousemove', e => {
+  if (dragging) {
+    const dx = e.screenX - lastX, dy = e.screenY - lastY;
+    lastX = e.screenX; lastY = e.screenY;
+    if (window.dial) window.dial.move(dx, dy);
+  } else {
+    updateHitTest(e.clientX, e.clientY, false);
+  }
+});
+
+document.addEventListener('mouseup', e => {
+  if (e.button !== 0) return;
+  dragging = false;
+  document.body.style.cursor = 'grab';
+  if (mouseDownPos) {
+    const moved = Math.hypot(e.clientX - mouseDownPos.x, e.clientY - mouseDownPos.y);
+    if (moved < 5) handleClick(e.clientX, e.clientY);
+    mouseDownPos = null;
+  }
+  updateHitTest(e.clientX, e.clientY, false);
+});
+
+document.addEventListener('dblclick', e => handleDblClick(e.clientX, e.clientY));
+
+// ── Click/dblclick handlers ───────────────────────────────────
+function toCanvas(cssX, cssY) {
+  const scale  = (currentSize - 20) / 460;
+  const offset = (280 - 460 * scale) / 2;
+  return { cx: (cssX - offset) / scale, cy: (cssY - offset) / scale };
+}
+
+function handleClick(cssX, cssY) {
+  const { cx, cy } = toCanvas(cssX, cssY);
+  if (Math.hypot(cx - (CX + 125), cy - CY) < 32) {
+    tzIndex = (tzIndex + 1) % TIMEZONES.length;
+    tzLabelTimer = 150;
+  }
+}
+
+function handleDblClick(cssX, cssY) {
+  const { cx, cy } = toCanvas(cssX, cssY);
+  const dist = Math.hypot(cx - CX, cy - CY);
+  // Double-tap outer ring → stopwatch start/stop
+  if (Math.abs(dist - R_OUT) < 28) {
+    if (sw.active) {
+      sw.lap += performance.now() - sw.startAt;
+      sw.active = false;
+    } else {
+      sw.startAt = performance.now();
+      sw.active  = true;
+    }
+    return;
+  }
+  // Double-tap centre → compact mode
+  if (dist < 60) {
+    isCompact = !isCompact;
+    if (window.dial) window.dial.setCompact(isCompact);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Canvas setup
+// ═══════════════════════════════════════════════════════════════
+const canvas = document.getElementById('mainCanvas');
+const ctx    = canvas.getContext('2d');
+
+// Hi-DPI: scale canvas to device pixel ratio so text/lines are sharp on Retina
+const dpr     = window.devicePixelRatio || 1;
+const CSS_PX  = 428;
+canvas.width  = CSS_PX * dpr;
+canvas.height = CSS_PX * dpr;
+ctx.scale(dpr, dpr);
+
+const W = CSS_PX, H = CSS_PX;
+const CX = W / 2, CY = H / 2;
+
+const R_OUT = 154, R_IN = 96, TW = 20;
+
+function mA(m) { return (m / 60) * Math.PI * 2 - Math.PI / 2; }
+function ease(t) { return t < 0.5 ? 2*t*t : -1 + (4 - 2*t)*t; }
+
+function handR(totalMins) {
+  const m = ((totalMins % 60) + 60) % 60;
+  if (m < 15)  return R_OUT;
+  if (m < 20)  return R_OUT + (R_IN - R_OUT) * ease((m - 15) / 5);
+  if (m < 40)  return R_IN;
+  if (m < 45)  return R_IN  + (R_OUT - R_IN)  * ease((m - 40) / 5);
+  return R_OUT;
+}
+
+// ── Gears ─────────────────────────────────────────────────────
+const GEARS = [
+  { x: CX,      y: CY,      r: 28, teeth: 20, speed:  0.28, phase: 0,   accent: '#cc7700' },
+  { x: CX + 40, y: CY + 22, r: 17, teeth: 12, speed: -0.47, phase: 0.6, accent: '#aa5500' },
+];
+
+function drawGear(cx, cy, outerR, innerR, teeth, angle, accent) {
+  const ta = (Math.PI * 2) / teeth, ht = ta * 0.38;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  const g = ctx.createRadialGradient(0, -outerR*0.3, 0, 0, 0, outerR);
+  g.addColorStop(0,'#5a4015'); g.addColorStop(0.5,'#2e1f08'); g.addColorStop(1,'#1a0f04');
+  ctx.beginPath();
+  for (let i = 0; i < teeth; i++) {
+    const a1=i*ta-ht, a2=i*ta+ht, a3=(i+0.5)*ta-ht*0.6;
+    ctx.lineTo(Math.cos(a1)*innerR, Math.sin(a1)*innerR);
+    ctx.lineTo(Math.cos(a1)*outerR, Math.sin(a1)*outerR);
+    ctx.lineTo(Math.cos(a2)*outerR, Math.sin(a2)*outerR);
+    ctx.lineTo(Math.cos(a2)*innerR, Math.sin(a2)*innerR);
+    ctx.lineTo(Math.cos(a3)*innerR, Math.sin(a3)*innerR);
+  }
+  ctx.closePath();
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = accent; ctx.lineWidth = 0.8;
+  ctx.globalAlpha = 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.arc(0, 0, innerR*0.88, 0, Math.PI*2);
+  const bv = ctx.createRadialGradient(0,-innerR*0.3,0,0,0,innerR);
+  bv.addColorStop(0,'#6a5020'); bv.addColorStop(1,'#1a0f04');
+  ctx.fillStyle = bv; ctx.fill();
+  ctx.strokeStyle = accent; ctx.lineWidth = 0.5;
+  ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1;
+  for (let s = 0; s < 3; s++) {
+    ctx.save(); ctx.rotate((s/3)*Math.PI*2);
+    ctx.beginPath();
+    ctx.ellipse(innerR*0.82*0.45, 0, innerR*0.82*0.28, innerR*0.82*0.09, 0, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fill();
+    ctx.restore();
+  }
+  const jg = ctx.createRadialGradient(0,0,0,0,0,innerR*0.16);
+  jg.addColorStop(0,'#ffbb00'); jg.addColorStop(0.4,'#cc7700'); jg.addColorStop(1,'#663300');
+  ctx.beginPath(); ctx.arc(0,0,innerR*0.16,0,Math.PI*2);
+  ctx.fillStyle = jg; ctx.fill();
+  ctx.restore();
+}
+
+// ── Outer ring (full circle, numbers on top arc) ──────────────
+function drawOuterRing() {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R_OUT+TW+5, 0, Math.PI*2);
+  ctx.strokeStyle = C.ring(); ctx.lineWidth = 3;
+  ctx.shadowColor = C.glow(); ctx.shadowBlur = 9;
+  ctx.stroke(); ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R_OUT+TW, 0, Math.PI*2);
+  ctx.arc(CX, CY, R_OUT-TW, 0, Math.PI*2, true);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(6,4,0,0.92)'; ctx.fill();
+  ctx.strokeStyle = C.ringDim(); ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  for (let i = 0; i < 60; i++) {
+    const a = (i/60)*Math.PI*2 - Math.PI/2, r = R_OUT-TW-5;
+    ctx.beginPath();
+    ctx.arc(CX+r*Math.cos(a), CY+r*Math.sin(a), i%5===0 ? 2.5 : 1.2, 0, Math.PI*2);
+    ctx.fillStyle = i%5===0 ? C.dot() : C.ringDim(); ctx.fill();
+  }
+
+  for (const m of [45, 50, 55, 0, 5, 10, 15]) {
+    const a = mA(m), big = (m % 15 === 0);
+    const sz = big ? 28 : 22;
+    ctx.save();
+    ctx.translate(CX+R_OUT*Math.cos(a), CY+R_OUT*Math.sin(a));
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font = `700 ${sz}px 'Rajdhani', sans-serif`;
+    // Dark backing halo for contrast
+    const hr = sz * 0.72;
+    const hg = ctx.createRadialGradient(0,0,0,0,0,hr);
+    hg.addColorStop(0,   'rgba(0,0,0,0.72)');
+    hg.addColorStop(1,   'rgba(0,0,0,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.ellipse(0, 0, hr, hr*0.8, 0, 0, Math.PI*2);
+    ctx.fill();
+    // Number
+    ctx.fillStyle   = big ? C.numBig() : C.numSml();
+    ctx.shadowColor = big ? '#FFE800' : '#FFD000';
+    ctx.shadowBlur  = big ? 14 : 9;
+    ctx.fillText(m===0?'0':String(m), 0, 0);
+    ctx.restore();
+  }
+}
+
+// ── Inner ring (full circle, numbers on bottom arc) ───────────
+function drawInnerRing() {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R_IN+TW+5, 0, Math.PI*2);
+  ctx.strokeStyle = C.ring(); ctx.lineWidth = 2.5;
+  ctx.shadowColor = C.glow(); ctx.shadowBlur = 7;
+  ctx.stroke(); ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R_IN+TW, 0, Math.PI*2);
+  ctx.arc(CX, CY, R_IN-TW, 0, Math.PI*2, true);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(6,4,0,0.92)'; ctx.fill();
+  ctx.strokeStyle = C.ringDim(); ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  for (let i = 0; i < 60; i++) {
+    const a = (i/60)*Math.PI*2 - Math.PI/2, r = R_IN-TW-5;
+    ctx.beginPath();
+    ctx.arc(CX+r*Math.cos(a), CY+r*Math.sin(a), i%5===0 ? 2 : 1, 0, Math.PI*2);
+    ctx.fillStyle = i%5===0 ? C.dot() : C.ringDim(); ctx.fill();
+  }
+
+  for (const m of [20, 25, 30, 35, 40]) {
+    const a = mA(m), big = (m===30);
+    const sz = big ? 26 : 22;
+    ctx.save();
+    ctx.translate(CX+R_IN*Math.cos(a), CY+R_IN*Math.sin(a));
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font = `700 ${sz}px 'Rajdhani', sans-serif`;
+    // Dark backing halo
+    const hr = sz * 0.72;
+    const hg = ctx.createRadialGradient(0,0,0,0,0,hr);
+    hg.addColorStop(0, 'rgba(0,0,0,0.72)');
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.ellipse(0, 0, hr, hr*0.8, 0, 0, Math.PI*2);
+    ctx.fill();
+    // Number
+    ctx.fillStyle   = big ? C.numBig() : C.numSml();
+    ctx.shadowColor = big ? '#FFE800' : '#FFD000';
+    ctx.shadowBlur  = big ? 14 : 9;
+    ctx.fillText(String(m), 0, 0);
+    ctx.restore();
+  }
+}
+
+// ── Bridge arcs at transition points (3 & 9 o'clock) ─────────
+function drawBridgeArcs(totalMins) {
+  const m = ((totalMins % 60) + 60) % 60;
+  const rAlpha = (m>=14&&m<=21) ? 0.85*(1-Math.abs(m-17.5)/3.5) : 0.18;
+  const lAlpha = (m>=39&&m<=46) ? 0.85*(1-Math.abs(m-42.5)/3.5) : 0.18;
+
+  for (const [angle, alpha] of [[0, rAlpha], [Math.PI, lAlpha]]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(CX + (R_OUT-TW-4)*Math.cos(angle), CY + (R_OUT-TW-4)*Math.sin(angle));
+    ctx.lineTo(CX + (R_IN+TW+4)*Math.cos(angle),  CY + (R_IN+TW+4)*Math.sin(angle));
+    ctx.strokeStyle = isNightMode
+      ? `rgba(0,255,170,${alpha})`
+      : `rgba(255,210,0,${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = isNightMode ? `rgba(0,255,170,${alpha*0.7})` : `rgba(255,200,0,${alpha*0.7})`;
+    ctx.shadowBlur  = 6;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Hour crescent ─────────────────────────────────────────────
+function drawHourCrescent(hrs, mins) {
+  const R_CRES = Math.round((R_IN+TW+8 + R_OUT-TW-8) / 2);
+  const rot    = (((hrs%12) + mins/60) / 12) * Math.PI * 2;
+  const wS = Math.PI * 0.72, wE = Math.PI * 1.28;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R_OUT-TW-2, wS, wE);
+  ctx.arc(CX, CY, R_IN+TW+2,  wE, wS, true);
+  ctx.closePath(); ctx.clip();
+
+  ctx.save();
+  ctx.translate(CX, CY); ctx.rotate(rot);
+  ctx.beginPath();
+  ctx.arc(0, 0, R_CRES+14, 0, Math.PI*2);
+  ctx.arc(0, 0, R_CRES-14, 0, Math.PI*2, true);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(210,65,0,0.92)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,120,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+
+  for (let h = 0; h < 12; h++) {
+    const ha = (h/12)*Math.PI*2 - Math.PI/2;
+    const hx = R_CRES*Math.cos(ha), hy = R_CRES*Math.sin(ha);
+    const isNow = (h%12) === (hrs%12);
+    const label = h===0?'12':String(h);
+    const sz = isNow ? 24 : 15;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    // Dark halo for contrast
+    const hg = ctx.createRadialGradient(hx,hy,0,hx,hy,sz*0.8);
+    hg.addColorStop(0,'rgba(0,0,0,0.7)'); hg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=hg;
+    ctx.beginPath(); ctx.ellipse(hx,hy,sz*0.8,sz*0.65,0,0,Math.PI*2); ctx.fill();
+    ctx.font = `700 ${sz}px 'Rajdhani', sans-serif`;
+    ctx.fillStyle  = isNow ? '#ffffff' : 'rgba(255,210,160,0.85)';
+    ctx.shadowColor = isNow ? 'rgba(255,200,100,1)' : 'rgba(255,150,80,0.5)';
+    ctx.shadowBlur  = isNow ? 16 : 5;
+    ctx.fillText(label, hx, hy);
+  }
+  ctx.restore(); ctx.restore();
+}
+
+// ── Orange arrow minute hand ──────────────────────────────────
+function drawMinuteArrow(totalMins) {
+  const a    = mA(totalMins);
+  const r    = handR(totalMins);
+  const tipX = CX + r*Math.cos(a), tipY = CY + r*Math.sin(a);
+  const dx   = tipX-CX, dy = tipY-CY;
+  const len  = Math.sqrt(dx*dx+dy*dy);
+  const nx   = dx/len, ny = dy/len;
+
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(CX,CY); ctx.lineTo(tipX,tipY);
+  ctx.strokeStyle='#ff7700'; ctx.lineWidth=3.5; ctx.lineCap='round';
+  ctx.shadowColor='rgba(255,100,0,1)'; ctx.shadowBlur=22; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX,CY); ctx.lineTo(tipX,tipY);
+  ctx.strokeStyle='rgba(255,200,80,0.6)'; ctx.lineWidth=1.2; ctx.shadowBlur=0; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX,CY); ctx.lineTo(CX-nx*18,CY-ny*18);
+  ctx.strokeStyle='rgba(200,80,0,0.8)'; ctx.lineWidth=4;
+  ctx.shadowColor='rgba(255,80,0,0.6)'; ctx.shadowBlur=10; ctx.stroke();
+
+  const aL=20, aW=8, bx=tipX-nx*aL, by=tipY-ny*aL;
+  ctx.beginPath(); ctx.moveTo(tipX,tipY);
+  ctx.lineTo(bx-ny*aW, by+nx*aW); ctx.lineTo(bx+ny*aW, by-nx*aW);
+  ctx.closePath();
+  const ag = ctx.createLinearGradient(bx,by,tipX,tipY);
+  ag.addColorStop(0,'#dd4400'); ag.addColorStop(1,'#ff8800');
+  ctx.fillStyle=ag; ctx.shadowColor='rgba(255,90,0,1)'; ctx.shadowBlur=24; ctx.fill();
+  ctx.beginPath(); ctx.arc(tipX+nx*2,tipY+ny*2,3.5,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,248,160,0.92)'; ctx.shadowColor='rgba(255,235,60,0.95)'; ctx.shadowBlur=12; ctx.fill();
+
+  const pg = ctx.createRadialGradient(CX,CY,0,CX,CY,9);
+  pg.addColorStop(0,'#ffdd44'); pg.addColorStop(0.5,'#cc8800'); pg.addColorStop(1,'#554400');
+  ctx.beginPath(); ctx.arc(CX,CY,9,0,Math.PI*2);
+  ctx.fillStyle=pg; ctx.shadowColor='rgba(255,180,0,0.7)'; ctx.shadowBlur=8; ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.5)'; ctx.lineWidth=1; ctx.shadowBlur=0;
+  ctx.beginPath(); ctx.moveTo(CX-5,CY); ctx.lineTo(CX+5,CY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX,CY-5); ctx.lineTo(CX,CY+5); ctx.stroke();
+  ctx.restore();
+}
+
+// ── Seconds dot orbiting outer ring (orange glowing) ─────────
+function drawSecondsOrbit(secs, ms) {
+  const t = (secs + ms/1000) / 60;
+  const a = t * Math.PI * 2 - Math.PI / 2;
+  const sx = CX + R_OUT*Math.cos(a), sy = CY + R_OUT*Math.sin(a);
+
+  ctx.save();
+  const halo = ctx.createRadialGradient(sx,sy,0,sx,sy,22);
+  halo.addColorStop(0,   isNightMode?'rgba(50,130,255,0.45)':'rgba(255,100,0,0.45)');
+  halo.addColorStop(0.5, isNightMode?'rgba(30, 80,255,0.15)':'rgba(255, 60,0,0.15)');
+  halo.addColorStop(1,   'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(sx,sy,22,0,Math.PI*2); ctx.fillStyle=halo; ctx.fill();
+
+  for (let i=8; i>=1; i--) {
+    const ta=a-i*0.045, tx=CX+R_OUT*Math.cos(ta), ty=CY+R_OUT*Math.sin(ta);
+    ctx.beginPath(); ctx.arc(tx,ty,7*(1-i/10),0,Math.PI*2);
+    ctx.fillStyle = C.secTail((0.45-i*0.05).toFixed(2));
+    ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(sx,sy,8,0,Math.PI*2);
+  ctx.fillStyle=C.secDot(); ctx.shadowColor=C.secGlow(); ctx.shadowBlur=22; ctx.fill();
+  ctx.beginPath(); ctx.arc(sx,sy,3.5,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.shadowBlur=8; ctx.fill();
+  ctx.restore();
+}
+
+// ── Stopwatch arc on inner ring ───────────────────────────────
+function drawStopwatchArc() {
+  const elapsed = (sw.active ? performance.now() - sw.startAt : 0) + sw.lap;
+  if (elapsed <= 0) return;   // nothing to draw yet
+  const frac = (elapsed / 1000 % 60) / 60;
+  const endA    = -Math.PI/2 + frac*Math.PI*2;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R_IN-TW-9, -Math.PI/2, endA);
+  ctx.strokeStyle='#ff3388'; ctx.lineWidth=3;
+  ctx.shadowColor='rgba(255,40,130,0.85)'; ctx.shadowBlur=8; ctx.stroke();
+  // Tiny dot at current position
+  ctx.beginPath(); ctx.arc(CX+( R_IN-TW-9)*Math.cos(endA), CY+(R_IN-TW-9)*Math.sin(endA), 4,0,Math.PI*2);
+  ctx.fillStyle='#ff66aa'; ctx.shadowBlur=10; ctx.fill();
+  ctx.restore();
+}
+
+// ── Battery arc (inside inner ring) ──────────────────────────
+function drawBatteryArc() {
+  const R    = R_IN - TW - 18;
+  const endA = -Math.PI/2 + battLevel * Math.PI * 2;
+  const col  = battCharging ? '#44ff88' : battLevel < 0.2 ? '#ff4444' : '#ffaa44';
+
+  ctx.save();
+  // Background track
+  ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI*2);
+  ctx.strokeStyle='rgba(255,255,255,0.07)'; ctx.lineWidth=2; ctx.stroke();
+  // Level
+  ctx.beginPath(); ctx.arc(CX, CY, R, -Math.PI/2, endA);
+  ctx.strokeStyle=col; ctx.lineWidth=2.5;
+  ctx.shadowColor=col; ctx.shadowBlur=5; ctx.stroke();
+  ctx.restore();
+}
+
+// ── Date / World clock strip at 3 o'clock ────────────────────
+function drawDateStrip() {
+  const GAP_R = Math.round((R_IN+TW+8 + R_OUT-TW-8) / 2);
+  const x = CX + GAP_R, y = CY;
+  const h = 30;
+
+  let text, label = '';
+  const tz        = TIMEZONES[tzIndex];
+  const formatter = TZ_FORMATTERS[tzIndex];
+
+  if (!formatter) {
+    text  = String(new Date().getDate()).padStart(2, '0');
+    label = tzLabelTimer > 0 ? 'LOCAL' : '';
+  } else {
+    const parts = formatter.formatToParts(new Date());
+    const H = parts.find(p => p.type === 'hour')?.value   ?? '--';
+    const M = parts.find(p => p.type === 'minute')?.value ?? '--';
+    text  = `${H}:${M}`;
+    label = tz.label;
+  }
+  if (tzLabelTimer > 0) tzLabelTimer--;
+
+  ctx.save();
+  // Main text — no background, just text on the dial
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font = `700 ${tz.tz?40:62}px 'Rajdhani', sans-serif`;
+  ctx.fillStyle='rgba(255,238,170,0.95)';
+  ctx.shadowColor='rgba(255,210,80,0.7)'; ctx.shadowBlur=10;
+  ctx.fillText(text, x, y + (label?3:1));
+  // Timezone label
+  if (label) {
+    ctx.font="600 13px 'Rajdhani', sans-serif";
+    ctx.fillStyle='rgba(255,200,120,0.8)'; ctx.shadowBlur=5;
+    ctx.fillText(label, x, y - h/2 + 7);
+  }
+  ctx.restore();
+}
+
+// ── Digital HH:MM ─────────────────────────────────────────────
+function drawDigitalTime(hrs, mins, elapsed) {
+  const hh = String(hrs).padStart(2,'0');
+  const mm = String(mins).padStart(2,'0');
+  const font = "900 56px 'Rajdhani', 'Segoe UI', sans-serif";
+  ctx.save(); ctx.textBaseline='middle';
+  ctx.font=font; ctx.shadowColor='rgba(255,210,80,0.75)'; ctx.shadowBlur=18;
+  ctx.fillStyle='rgba(255,238,170,0.97)';
+  const wHH=ctx.measureText(hh).width, wCol=ctx.measureText(':').width, wMM=ctx.measureText(mm).width;
+  const totalW=wHH+wCol+wMM, y=CY-65;
+  let x=CX-totalW/2;
+  ctx.textAlign='left'; ctx.fillText(hh, x, y); x+=wHH;
+  const blink=Math.floor(elapsed*2)%2===0;
+  ctx.fillStyle   = blink?'rgba(255,238,170,0.97)':'rgba(255,238,170,0.08)';
+  ctx.shadowBlur  = blink?18:0;
+  ctx.fillText(':',x,y); x+=wCol;
+  ctx.fillStyle='rgba(255,238,170,0.97)'; ctx.shadowBlur=18;
+  ctx.fillText(mm,x,y);
+  ctx.restore();
+}
+
+// ── ANIL curved arc text ──────────────────────────────────────
+const PAL = [[232,180,184],[255,204,112],[255,235,180],[255,155,120],[190,210,255]];
+function lerp(t) {
+  const n=PAL.length, ph=((t%n)+n)%n, i=Math.floor(ph), f=ph-i;
+  const a=PAL[i%n], b=PAL[(i+1)%n];
+  return [Math.round(a[0]+(b[0]-a[0])*f),Math.round(a[1]+(b[1]-a[1])*f),Math.round(a[2]+(b[2]-a[2])*f)];
+}
+
+function drawBrand(elapsed) {
+  ctx.save();
+  const fontSize=42;
+  ctx.font=`600 ${fontSize}px 'Rajdhani', 'Segoe UI', sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const letters=['A','N','I','L'], gap=6, R_arc=150;
+  const widths=letters.map(l=>ctx.measureText(l).width);
+  const totalW=widths.reduce((s,w)=>s+w,0)+gap*(letters.length-1);
+  let a=Math.PI/2 + totalW/R_arc/2;
+
+  letters.forEach((letter,i) => {
+    a -= widths[i]/2/R_arc;
+    const t=elapsed*0.28+i*1.1, [r,g,b]=lerp(t);
+    const glow=0.55+0.3*Math.sin(elapsed*1.1+i*0.9);
+    const blur=12+7*Math.sin(elapsed*0.75+i*0.6);
+    ctx.save();
+    ctx.translate(CX+R_arc*Math.cos(a), CY+R_arc*Math.sin(a));
+    ctx.rotate(a-Math.PI/2);
+    ctx.fillStyle=`rgb(${r},${g},${b})`;
+    ctx.shadowColor=`rgba(${r},${g},${b},${glow.toFixed(2)})`;
+    ctx.shadowBlur=blur;
+    ctx.fillText(letter,0,0);
+    ctx.restore();
+    a -= widths[i]/2/R_arc + gap/R_arc;
+  });
+  ctx.restore();
+}
+
+// ── Sunburst ──────────────────────────────────────────────────
+function drawSunburst() {
+  ctx.save();
+  for (let i=0;i<72;i++) {
+    const a=(i/72)*Math.PI*2;
+    ctx.beginPath();
+    ctx.moveTo(CX+18*Math.cos(a),CY+18*Math.sin(a));
+    ctx.lineTo(CX+192*Math.cos(a),CY+192*Math.sin(a));
+    ctx.strokeStyle=isNightMode?'rgba(0,255,150,0.04)':'rgba(255,110,0,0.055)';
+    ctx.lineWidth=0.5; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Render loop
+// ═══════════════════════════════════════════════════════════════
+const startTime = performance.now();
+
+function render(ts) {
+  const elapsed = (ts - startTime) / 1000;
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX,CY,196,0,Math.PI*2); ctx.clip();
+
+  const bg = ctx.createRadialGradient(CX,CY,0,CX,CY,210);
+  bg.addColorStop(0, isNightMode?'#030d10':'#1a1005');
+  bg.addColorStop(0.6,isNightMode?'#010608':'#0c0803');
+  bg.addColorStop(1, isNightMode?'#000204':'#040200');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+  drawSunburst();
+
+  ctx.beginPath(); ctx.arc(CX,CY,182,0,Math.PI*2);
+  ctx.strokeStyle=isNightMode?'rgba(0,255,150,0.12)':'rgba(255,210,0,0.18)';
+  ctx.lineWidth=1.5; ctx.stroke();
+
+  const now  = new Date();
+  const hrs  = now.getHours()%12 || 12;
+  const mins = now.getMinutes();
+  const secs = now.getSeconds();
+  const ms   = now.getMilliseconds();
+  const totalMins = mins + secs/60 + ms/60000;
+
+  if (!isCompact)
+    GEARS.forEach(g => drawGear(g.x,g.y,g.r,g.r*0.72,g.teeth,elapsed*g.speed+g.phase,g.accent));
+
+  drawHourCrescent(hrs, mins);
+  drawOuterRing();
+  drawInnerRing();
+  drawBridgeArcs(totalMins);
+
+  if (!isCompact) drawBatteryArc();
+  if (sw.active || sw.lap > 0) drawStopwatchArc();
+
+  drawSecondsOrbit(secs, ms);
+  // drawDateStrip(hrs, mins, secs);
+  drawMinuteArrow(totalMins);
+  drawDigitalTime(hrs, mins, elapsed);
+  if (!isCompact) drawBrand(elapsed);
+
+  ctx.restore();
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

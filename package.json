@@ -1,0 +1,12 @@
+{
+  "name": "digital-dial",
+  "version": "1.0.0",
+  "description": "Floating watch dial — ANIL Secret Orbital",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^32.0.0"
+  }
+}
